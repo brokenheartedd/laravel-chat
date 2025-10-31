@@ -34,10 +34,13 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+    'python_server' => [
+        'url' => env('PYTHON_SERVER_URL', 'http://localhost:8001'),
+    ],
     'gigachat' => [
-    'authorization_key' => env('GIGACHAT_AUTHORIZATION_KEY'),
-    'scope' => env('GIGACHAT_SCOPE', 'GIGACHAT_API_PERS'),
-    'base_url' => env('GIGACHAT_BASE_URL', 'https://gigachat.devices.sberbank.ru/api/v1'),
-    'auth_url' => env('GIGACHAT_AUTH_URL', 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth'),
+        'authorization_key' => env('GIGACHAT_AUTHORIZATION_KEY'),
+        'scope' => env('GIGACHAT_SCOPE', 'GIGACHAT_API_PERS'),
+        'base_url' => env('GIGACHAT_BASE_URL', 'https://gigachat.devices.sberbank.ru/api/v1'),
+        'auth_url' => env('GIGACHAT_AUTH_URL', 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth'),
     ],
 ];

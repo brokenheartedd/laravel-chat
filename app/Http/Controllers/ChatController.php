@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\AIChatService;
+use App\Services\PythonChatService;
 use App\Models\Conversation;
 use App\Models\Message;
 use Illuminate\Http\Request;
@@ -10,13 +10,6 @@ use Illuminate\Support\Str;
 
 class ChatController extends Controller
 {
-    private AIChatService $aiChatService;
-
-    public function __construct(AIChatService $aiChatService)
-    {
-        $this->aiChatService = $aiChatService;
-    }
-
     public function index()
     {
         // Просто получаем или создаем беседу без привязки к пользователю
@@ -41,70 +34,65 @@ class ChatController extends Controller
     }
 
     public function sendMessage(Request $request)
-{
-    $request->validate([
-        'message' => 'required|string|max:2000',
-        'conversation_id' => 'required|exists:conversations,id'
-    ]);
-
-    try {
-        \Log::info('=== НАЧАЛО ОБРАБОТКИ СООБЩЕНИЯ ===');
-        
-        $conversation = Conversation::findOrFail($request->conversation_id);
-        
-        // Явно указываем role для пользовательского сообщения
-        $userMessage = Message::create([
-            'conversation_id' => $conversation->id,
-            'role' => 'user', // Явно указываем роль
-            'content' => $request->message
+    {
+        $request->validate([
+            'message' => 'required|string|max:2000',
+            'conversation_id' => 'required|exists:conversations,id'
         ]);
 
-        \Log::info('Сообщение пользователя сохранено', ['id' => $userMessage->id, 'role' => $userMessage->role]);
-
-        // Получаем историю сообщений
-        $history = $conversation->messages()
-            ->orderBy('created_at')
-            ->get()
-            ->map(function ($message) {
-                return [
-                    'role' => $message->role,
-                    'content' => $message->content
-                ];
-            })
-            ->toArray();
-
-        // Получаем ответ от AI
-        $aiResponse = $this->aiChatService->sendMessage($request->message, $history);
-
-        // Явно указываем role для сообщения ассистента
-        $assistantMessage = Message::create([
-            'conversation_id' => $conversation->id,
-            'role' => 'assistant', // Явно указываем роль
-            'content' => $aiResponse
-        ]);
-
-        \Log::info('Сообщение ассистента сохранено', ['id' => $assistantMessage->id, 'role' => $assistantMessage->role]);
-
-        // Обновляем заголовок если это первый сообщение
-        if ($conversation->title === 'Новый чат') {
-            $conversation->update([
-                'title' => Str::limit($request->message, 30)
+        try {
+            $conversation = Conversation::findOrFail($request->conversation_id);
+            
+            // Сохраняем сообщение пользователя
+            $userMessage = Message::create([
+                'conversation_id' => $conversation->id,
+                'role' => 'user',
+                'content' => $request->message
             ]);
+
+            // Получаем историю сообщений
+            $history = $conversation->messages()
+                ->orderBy('created_at')
+                ->get()
+                ->map(function ($message) {
+                    return [
+                        'role' => $message->role,
+                        'content' => $message->content
+                    ];
+                })
+                ->toArray();
+
+            // Используем Python сервис для обращения к GigaChat
+            $pythonService = new PythonChatService();
+            $aiResponse = $pythonService->sendMessage($request->message, $history);
+
+            // Сохраняем ответ AI
+            $assistantMessage = Message::create([
+                'conversation_id' => $conversation->id,
+                'role' => 'assistant',
+                'content' => $aiResponse
+            ]);
+
+            // Обновляем заголовок если это первый сообщение
+            if ($conversation->title === 'Новый чат') {
+                $conversation->update([
+                    'title' => Str::limit($request->message, 30)
+                ]);
+            }
+
+            return response()->json([
+                'success' => true,
+                'user_message' => $userMessage,
+                'ai_response' => $assistantMessage
+            ]);
+
+        } catch (\Exception $e) {
+            \Log::error('Chat error: ' . $e->getMessage());
+            
+            return response()->json([
+                'success' => false,
+                'error' => $e->getMessage()
+            ], 500);
         }
-
-        return response()->json([
-            'success' => true,
-            'user_message' => $userMessage,
-            'ai_response' => $assistantMessage
-        ]);
-
-    } catch (\Exception $e) {
-        \Log::error('Ошибка в чате: ' . $e->getMessage());
-        
-        return response()->json([
-            'success' => false,
-            'error' => 'Ошибка: ' . $e->getMessage()
-        ], 500);
     }
-}
 }
